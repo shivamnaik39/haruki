@@ -1,0 +1,27 @@
+# Virtual environment
+.venv/
+
+# Python cache
+__pycache__/
+*.py[oc]
+
+# Build artifacts
+build/
+dist/
+wheels/
+*.egg-info/
+
+# Environment variables — never commit secrets
+.env
+
+# SQLite database — local data, not for version control
+*.db
+*.db-shm
+*.db-wal
+
+# uv
+.python-version
+
+# OS
+.DS_Store
+Thumbs.db
