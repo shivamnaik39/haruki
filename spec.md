@@ -12,15 +12,15 @@ A local webapp to track and visualize entire net worth across:
 No single tool gives a consolidated view. Own my data.
 
 ## Must Have (v1)
-- Manual entry of holdings (per account/instrument, not lumped by type)
-- Two-layer asset classification: Type → Subtype (e.g. EQUITY → INDEX_FUND)
-- Auto-derived horizon and liquidity from subtype
-- Dashboard showing total net worth + breakdown by type, subtype, horizon, liquidity
-- Per-asset performance (current vs invested value, gain/loss)
-- Edit vs Update distinction: edit fixes mistakes (no history), update records price change to history
+- Manual entry of holdings — name, type, platform, current value, optional tags
+- Asset type classification: EQUITY, DEBT, GOLD, CASH, REAL_ESTATE
+- Free-form tags per asset (no derived behavior — purely organisational)
+- Dashboard showing total net worth + breakdown by type
+- Value change per asset (current value vs last recorded history entry)
+- Edit vs Update distinction: edit fixes mistakes (no history), update records value change to history with optional notes
 - Manual net worth snapshots
-- Basic charts (allocation pie, net worth over time line chart)
-- Filter/query assets by type, subtype, horizon, liquidity, platform
+- Basic charts (allocation pie by type, net worth over time line chart)
+- Filter/query assets by type, platform, tags
 
 ## Out of Scope for v1
 - Auth (local only, single user)
@@ -28,6 +28,8 @@ No single tool gives a consolidated view. Own my data.
 - Loans tracking
 - Broker API integration
 - Scheduled/automatic snapshots
+- Units / buy price / gain-loss tracking (no performance tracking in v1)
+- Subtype, horizon, liquidity as structured fields (replaced by free-form tags)
 
 ## Future Scope
 - Daily transactions import
@@ -37,9 +39,11 @@ No single tool gives a consolidated view. Own my data.
 - Alerts and goals
 - Automatic snapshots (event-based or scheduled)
 - History correction endpoint
+- Performance tracking (buy price, units, gain/loss) if needed later
 
 ## Constraints
 - Local only, single user
 - No paid third-party services
-- Stack: React + FastAPI + SQLite (dev) / PostgreSQL (prod)
+- Stack: React + Vite + TypeScript (frontend), FastAPI + Python (backend), SQLite (dev) / PostgreSQL (prod)
 - Python managed with uv
+- Dark mode only UI

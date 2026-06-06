@@ -3,7 +3,7 @@ from datetime import date
 import services.asset_service as svc
 from database import get_db
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from models.enums import AssetSubtype, AssetType, Horizon, Liquidity
+from models.enums import AssetType
 from pydantic import BaseModel
 from schemas.asset_schema import AssetCreate, AssetEdit, AssetPriceUpdate, AssetResponse
 from sqlalchemy.orm import Session
@@ -13,8 +13,8 @@ router = APIRouter(prefix="/assets", tags=["assets"])
 
 class AssetHistoryResponse(BaseModel):
     asset_id: int
-    price: float
-    units: float
+    value: float
+    notes: str | None
     recorded_on: date
 
     model_config = {"from_attributes": True}
@@ -29,12 +29,10 @@ def create_asset(data: AssetCreate, db: Session = Depends(get_db)):
 def list_assets(
     db: Session = Depends(get_db),
     type: AssetType | None = Query(default=None),
-    subtype: AssetSubtype | None = Query(default=None),
-    horizon: Horizon | None = Query(default=None),
-    liquidity: Liquidity | None = Query(default=None),
     platform: str | None = Query(default=None),
+    tags: list[str] | None = Query(default=None),
 ):
-    return svc.get_assets(db, type=type, subtype=subtype, horizon=horizon, liquidity=liquidity, platform=platform)
+    return svc.get_assets(db, type=type, platform=platform, tags=tags)
 
 
 @router.put("/{asset_id}", response_model=AssetResponse)

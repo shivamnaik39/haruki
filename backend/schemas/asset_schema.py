@@ -1,89 +1,39 @@
 from datetime import date
+from typing import List
 
-from models.enums import AssetSubtype, AssetType, Horizon, Liquidity
-from pydantic import BaseModel, Field, model_validator
-
-# Valid subtypes per type
-VALID_SUBTYPES: dict[AssetType, set[AssetSubtype]] = {
-    AssetType.EQUITY: {
-        AssetSubtype.DIRECT_STOCK,
-        AssetSubtype.EQUITY_MF,
-        AssetSubtype.ELSS,
-        AssetSubtype.ETF,
-        AssetSubtype.INDEX_FUND,
-    },
-    AssetType.DEBT: {
-        AssetSubtype.DEBT_MF,
-        AssetSubtype.FD,
-        AssetSubtype.PPF,
-        AssetSubtype.NPS,
-        AssetSubtype.BONDS,
-    },
-    AssetType.GOLD: {
-        AssetSubtype.PHYSICAL_GOLD,
-        AssetSubtype.GOLD_ETF,
-        AssetSubtype.SGB,
-    },
-    AssetType.CASH: {
-        AssetSubtype.SAVINGS_ACCOUNT,
-        AssetSubtype.CURRENT_ACCOUNT,
-        AssetSubtype.WALLET,
-    },
-    AssetType.REAL_ESTATE: set(),  # no subtypes yet
-}
+from models.enums import AssetType
+from pydantic import BaseModel, Field
 
 
 class AssetCreate(BaseModel):
     name: str
     type: AssetType
-    subtype: AssetSubtype
     platform: str | None = None
-    units: float = Field(gt=0)
-    buy_price: float = Field(gt=0)
-    current_price: float = Field(gt=0)
-
-    @model_validator(mode="after")
-    def validate_subtype(self):
-        allowed = VALID_SUBTYPES.get(self.type, set())
-        if self.subtype not in allowed:
-            raise ValueError(
-                f"Subtype '{self.subtype}' is not valid for type '{self.type}'. "
-                f"Allowed: {[s.value for s in allowed]}"
-            )
-        return self
+    current_value: float = Field(gt=0)
+    tags: list[str] = []
 
 
 class AssetEdit(BaseModel):
     """Correction of a mistake — no history recorded."""
     name: str | None = None
     platform: str | None = None
-    units: float | None = Field(default=None, gt=0)
-    buy_price: float | None = Field(default=None, gt=0)
-    current_price: float | None = Field(default=None, gt=0)
+    current_value: float | None = Field(default=None, gt=0)
+    tags: list[str] | None = None
 
 
 class AssetPriceUpdate(BaseModel):
-    """Intentional price update — history will be recorded."""
-    current_price: float = Field(gt=0)
+    current_value: float = Field(gt=0)
+    notes: str | None = None
 
 
 class AssetResponse(BaseModel):
     id: int
     name: str
     type: AssetType
-    subtype: AssetSubtype
     platform: str | None
-    units: float
-    buy_price: float
-    current_price: float
-    horizon: Horizon
-    liquidity: Liquidity
-    date_added: date
-
-    # Derived fields
-    invested_amount: float
     current_value: float
-    gain_loss: float
-    gain_loss_pct: float
+    tags: list[str]
+    date_added: date
+    last_history_value: float | None
 
     model_config = {"from_attributes": True}
