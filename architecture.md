@@ -7,9 +7,10 @@
 | Styling | Tailwind CSS + shadcn/ui | Rhea preset, Radix, dark mode default |
 | Routing | React Router v6 | /dashboard, /assets |
 | Server state | TanStack Query (React Query) | 30s stale time, 1 retry |
-| Client state | Zustand | Filters, modal state, selected asset |
+| Client state | Zustand | Modal state, selected asset |
 | HTTP | Axios | baseURL http://localhost:8000 |
 | Charts | Recharts | Pie + line charts |
+| Table | TanStack Table | Sorting, column filtering |
 | Backend | FastAPI (Python), managed with uv | |
 | DB | SQLite (local dev) / PostgreSQL (production) | Switchable via DATABASE_URL env var |
 | ORM | SQLAlchemy | |
@@ -44,7 +45,8 @@
 | total_value | float | sum of all asset current_values at that point |
 
 ## Derived Values (computed, not stored)
-- `value_change` = current_value − last AssetHistory.value (shown per row in table, computed at query time)
+- `last_history_value` = most recent AssetHistory.value for an asset (queried in _to_response, returned in AssetResponse)
+- `value_change` = current_value − last_history_value (computed in frontend from AssetResponse fields)
 - `allocation_pct` = asset_type_total / total_current_value × 100 (computed in dashboard service)
 
 ## Intentional Simplifications (decided Sprint 2)
@@ -72,7 +74,7 @@ Free-form strings. UI pre-populates suggestions based on type (e.g. EQUITY sugge
 
 ### Assets
 - `POST   /assets`                  → create asset
-- `GET    /assets`                  → list assets (filterable by type, platform, tags)
+- `GET    /assets`                  → list all assets (no filter params used from UI — client-side filtering)
 - `PUT    /assets/{id}`             → edit asset — fix a mistake, no history recorded
 - `POST   /assets/{id}/update`      → value update — intentional change, records to AssetHistory
 - `GET    /assets/{id}/history`     → value history for a single asset
@@ -83,13 +85,18 @@ Free-form strings. UI pre-populates suggestions based on type (e.g. EQUITY sugge
 - `POST   /dashboard/snapshot`      → manually save today's net worth snapshot
 - `GET    /dashboard/history`       → all snapshots over time (for line chart)
 
+## Filtering Strategy
+Filtering is entirely client-side. All assets are fetched once via GET /assets (no query params). TanStack Table handles filtering internally via column filter state. This is appropriate for a single-user local tool with a small dataset (expected <100 assets).
+
+Filter dimensions: type (multi-select), platform (multi-select, derived from data), tags (multi-select, any-match, derived from data).
+
 ## State Ownership
 
 | State | Owner | Why |
 |---|---|---|
 | Asset list, dashboard summary, snapshots | TanStack Query | Server data, needs caching + refetch |
-| Active filters (type, platform, tags) | Zustand | Shared between AssetFilters and AssetTable |
-| Which modal is open | Zustand | UI state, no server involvement |
+| Column filters, sort state | TanStack Table (local) | UI state scoped to table component |
+| Which modal is open | Zustand | UI state, shared across components |
 | Selected asset for edit/update | Zustand | Passed into modals |
 | Form input state | Local useState inside form components | Ephemeral, no need to hoist |
 
@@ -102,54 +109,67 @@ Free-form strings. UI pre-populates suggestions based on type (e.g. EQUITY sugge
   uv.lock
   .env.example
   /models
-    enums.py                → AssetType only (AssetSubtype, Horizon, Liquidity removed)
+    enums.py                → AssetType only
     asset_model.py          → SQLAlchemy Asset model (current_value + tags)
     asset_history.py        → SQLAlchemy AssetHistory model (value + notes)
     snapshot.py             → SQLAlchemy NetWorthSnapshot model
   /schemas
-    asset_schema.py         → AssetCreate, AssetEdit, AssetPriceUpdate (with notes), AssetResponse
+    asset_schema.py         → AssetCreate, AssetEdit, AssetPriceUpdate, AssetResponse (includes last_history_value)
     dashboard_schema.py     → DashboardSummary (type-level only), AssetTypeSummary, SnapshotResponse
   /routes
     assets.py               → Asset endpoints + AssetHistoryResponse inline schema
     dashboard.py            → Dashboard endpoints
   /services
-    asset_service.py        → Asset business logic (simplified, no subtype/units/buy_price)
+    asset_service.py        → Asset business logic; _to_response queries last AssetHistory per asset
     dashboard_service.py    → Net worth calculations + snapshot logic (type-level only)
 
 /frontend
-  index.html                → class="dark" on <html> for global dark mode
+  index.html                → class="dark" on <html> for global dark mode; index.css linked here (not imported in main.tsx)
   vite.config.ts            → Tailwind plugin + @ alias
-  tsconfig.app.json         → strict TS, @ path alias
+  tsconfig.app.json         → strict TS, @ path alias, allowArbitraryExtensions: true, ignoreDeprecations: "6.0"
+  tsconfig.json             → references tsconfig.app.json; compilerOptions with baseUrl + paths for VSCode
+  components.json           → shadcn config; aliases use src/ prefix (not @/) to avoid file generation bug
   /src
-    main.tsx                → QueryClientProvider + BrowserRouter entry point
+    main.tsx                → QueryClientProvider + BrowserRouter entry point (no CSS import — linked in index.html)
     App.tsx                 → Routes: / → /dashboard, /assets
     index.css               → Tailwind + shadcn CSS variables (Rhea preset)
     /types
-      index.ts              → TypeScript interfaces + AssetType enum mirroring backend
+      index.ts              → Asset, AssetHistory, NetWorthSnapshot, AssetCreate, AssetEdit, AssetPriceUpdate,
+                              AssetTypeSummary, DashboardSummary, SnapshotResponse; AssetType enum
     /lib
       axios.ts              → axios instance (baseURL: http://localhost:8000)
       queryClient.ts        → TanStack Query client singleton
-      constants.ts          → TAG_SUGGESTIONS: Record<AssetType, string[]> for tag input
+      constants.ts          → TAG_SUGGESTIONS: Record<AssetType, string[]>
       utils.ts              → shadcn cn() helper
     /store
-      useAssetStore.ts      → Zustand: filters, selectedAsset, modal open states
+      useAssetStore.ts      → Zustand: selectedAsset, modal open states
+                              (AssetFilters type defined but currently unused — filtering inside TanStack Table)
     /api
-      assets.ts             → getAssets, createAsset, editAsset, updateAssetValue, deleteAsset, getAssetHistory
+      assets.ts             → getAssets (no params), createAsset, editAsset, updateAssetPrice, deleteAsset, getAssetHistory
       dashboard.ts          → getDashboardSummary, postSnapshot, getSnapshotHistory
     /components
       /assets
-        AssetTable.tsx        → table with value change vs last history entry per row
-        AssetForm.tsx         → create/edit modal, type dropdown, tag input with suggestions
-        AssetFilters.tsx      → filter bar (type, platform, tags), explicit Apply button
+        AssetTable.tsx        → TanStack Table: sorting on all columns, per-column filter popovers (type/platform/tags),
+                                active filter chips with individual remove + clear all, Edit/Update/Delete row actions
+        AssetForm.tsx         → create/edit modal, type dropdown, tag input with suggestions per type
         PriceUpdateModal.tsx  → modal for POST /assets/{id}/update (new value + notes)
+        AssetFilters.tsx      → UNUSED — safe to delete
       /dashboard
-        NetWorthCard.tsx      → total current value display
-        AllocationPieChart.tsx → recharts pie by type
-        NetWorthLineChart.tsx  → recharts line from snapshots
-        SnapshotButton.tsx    → triggers POST /dashboard/snapshot
+        NetWorthCard.tsx      → NOT YET BUILT
+        AllocationPieChart.tsx → NOT YET BUILT
+        NetWorthLineChart.tsx  → NOT YET BUILT
+        SnapshotButton.tsx    → NOT YET BUILT
       /layout
         Navbar.tsx            → top nav with active route highlighting
     /pages
-      DashboardPage.tsx     → stub, wires up dashboard components
-      AssetsPage.tsx        → stub, wires up asset components
+      DashboardPage.tsx     → stub only
+      AssetsPage.tsx        → fetches all assets via TanStack Query, passes to AssetTable + modals
+```
+
+## Known shadcn/ui Issue
+shadcn generates component files with `src/lib/utils` and `src/components/ui/` import paths instead of `@/` aliases, despite correct `components.json` config. This is a bug with the `radix-rhea` preset. Workaround: after any `npx shadcn@latest add`, run:
+```bash
+npm run fix:ui
+# defined in package.json as:
+# sed -i 's|from "src/|from "@/|g' src/components/ui/*.tsx
 ```

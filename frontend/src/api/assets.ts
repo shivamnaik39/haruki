@@ -1,5 +1,4 @@
 import api from "@/lib/axios";
-import { AssetFilters } from "@/store/useAssetStore";
 import {
   Asset,
   AssetCreate,
@@ -8,14 +7,8 @@ import {
   AssetPriceUpdate,
 } from "@/types";
 
-export const getAssets = async (
-  filters: AssetFilters = {},
-): Promise<Asset[]> => {
-  const params: Record<string, unknown> = {};
-  if (filters.type) params.type = filters.type;
-  if (filters.platform) params.platform = filters.platform;
-  if (filters.tags?.length) params.tags = filters.tags;
-  const { data } = await api.get("/assets", { params });
+export const getAssets = async (): Promise<Asset[]> => {
+  const { data } = await api.get("/assets");
   return data;
 };
 
