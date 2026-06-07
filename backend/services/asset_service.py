@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from models.asset_history import AssetHistory
 from models.asset_model import Asset
 from models.enums import (
@@ -24,6 +26,7 @@ def _to_response(asset: Asset, db: Session) -> AssetResponse:
         current_value=asset.current_value,
         last_history_value=last_history.value if last_history else None,
         date_added=asset.date_added,
+        last_updated=asset.last_updated,
     )
 
 
@@ -65,6 +68,7 @@ def edit_asset(db: Session, asset_id: int, data: AssetEdit) -> AssetResponse | N
         return None
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(asset, field, value)
+    asset.last_updated = datetime.utcnow()
     db.commit()
     db.refresh(asset)
     return _to_response(asset, db)
@@ -75,13 +79,16 @@ def update_asset_price(db: Session, asset_id: int, data: AssetPriceUpdate) -> As
     asset = get_asset(db, asset_id)
     if not asset:
         return None
+    now = datetime.utcnow()
     history = AssetHistory(
         asset_id=asset.id,
         value=asset.current_value,
         notes=data.notes,
+        recorded_on=now,
     )
     db.add(history)
     asset.current_value = data.current_value
+    asset.last_updated = now
     db.commit()
     db.refresh(asset)
     return _to_response(asset, db)

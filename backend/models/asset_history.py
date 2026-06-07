@@ -1,5 +1,7 @@
+from datetime import datetime
+
 from database import Base
-from sqlalchemy import Column, Date, Float, ForeignKey, Integer, String
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String
 from sqlalchemy.sql import func
 
 
@@ -12,5 +14,5 @@ class AssetHistory(Base):
     # current_price at time of update
     value = Column(Float, nullable=False)
     notes = Column(String, nullable=True)
-    recorded_on = Column(Date, nullable=False,
-                         server_default=func.current_date())
+    recorded_on = Column(DateTime, nullable=False,
+                         default=datetime.utcnow)

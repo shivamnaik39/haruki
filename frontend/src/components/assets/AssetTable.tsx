@@ -405,27 +405,41 @@ export function AssetTable({ assets, isLoading, isError }: AssetTableProps) {
         },
       }),
 
-      columnHelper.accessor("date_added", {
+      columnHelper.accessor("last_updated", {
         header: ({ column }) => (
           <button
-            className="flex items-center gap-1 hover:text-foreground transition-colors"
+            className="flex items-center gap-1 hover:text-foreground transition-colors ml-auto"
             onClick={() => column.toggleSorting()}
           >
-            Date Added
+            Last Updated
             <SortIcon sorted={column.getIsSorted()} />
           </button>
         ),
-        cell: (info) =>
-          new Date(info.getValue()).toLocaleDateString("en-IN", {
+        cell: (info) => {
+          const value = info.getValue();
+          if (!value) return <span className="text-muted-foreground">—</span>;
+          const date = new Date(value + "Z");
+          const dateStr = date.toLocaleDateString("en-IN", {
             day: "2-digit",
             month: "short",
             year: "numeric",
-          }),
+          });
+          const dateTimeStr = date.toLocaleString("en-IN", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hour12: true,
+          });
+          return <div className="flex justify-end" title={dateTimeStr}>{dateStr}</div>;
+        },
       }),
 
       columnHelper.display({
         id: "actions",
-        header: () => <span className="sr-only">Actions</span>,
+        header: () => <div className="flex justify-end">Actions</div>,
         cell: (info) => {
           const asset = info.row.original;
           return (

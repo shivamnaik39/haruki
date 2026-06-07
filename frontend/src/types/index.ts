@@ -15,6 +15,7 @@ export interface Asset {
   last_history_value: number | null;
   tags: string[];
   date_added: string;
+  last_updated: string | null;
 }
 
 export interface AssetHistory {

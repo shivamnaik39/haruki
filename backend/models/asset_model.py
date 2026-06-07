@@ -1,6 +1,6 @@
 from database import Base
 from models.enums import AssetType
-from sqlalchemy import JSON, Column, Date, Float, Integer, String
+from sqlalchemy import JSON, Column, Date, DateTime, Float, Integer, String
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.sql import func
 
@@ -17,3 +17,4 @@ class Asset(Base):
     tags = Column(JSON, nullable=True)
     date_added = Column(Date, nullable=False,
                         server_default=func.current_date())
+    last_updated = Column(DateTime, nullable=True)

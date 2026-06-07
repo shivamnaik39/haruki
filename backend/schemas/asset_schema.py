@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from typing import List
 
 from models.enums import AssetType
@@ -34,6 +34,7 @@ class AssetResponse(BaseModel):
     current_value: float
     tags: list[str]
     date_added: date
+    last_updated: datetime | None = None
     last_history_value: float | None
 
     model_config = {"from_attributes": True}
