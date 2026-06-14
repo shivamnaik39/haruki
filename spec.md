@@ -18,9 +18,14 @@ No single tool gives a consolidated view. Own my data.
 - Dashboard showing total net worth + breakdown by type
 - Value change per asset (current value vs last recorded history entry)
 - Edit vs Update distinction: edit fixes mistakes (no history), update records value change to history with optional notes
-- Manual net worth snapshots
+- Manual net worth snapshots with overwrite semantics for today's snapshot
 - Basic charts (allocation pie by type, net worth over time line chart)
 - Filter/query assets by type, platform, tags
+
+### Session update
+- Completed dashboard page with live backend data.
+- Snapshot button now saves and overwrites today’s snapshot while keeping frontend behavior consistent.
+- Dashboard UX refined for dark theme: chart labels, tooltip, toast, and layout improvements.
 
 ## Out of Scope for v1
 - Auth (local only, single user)

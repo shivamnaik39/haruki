@@ -27,24 +27,37 @@ def get_dashboard_summary(db: Session) -> DashboardSummary:
 
     return DashboardSummary(
         total_current_value=round(total_current, 2),
-        by_type=[
-            AssetTypeSummary(
-                type=t,
-                current_value=round(cv, 2),
-                allocation_pct=alloc(cv),
-            )
-            for t, cv in by_type.items()
-        ],
+        by_type=
+            sorted(
+                [
+                    AssetTypeSummary(
+                        type=t,
+                        current_value=round(cv, 2),
+                        allocation_pct=alloc(cv),
+                    )
+                    for t, cv in by_type.items()
+                ],
+                key=lambda item: item.allocation_pct,
+                reverse=True,
+            ),
     )
 
 
 def take_snapshot(db: Session) -> SnapshotResponse:
     assets = db.query(Asset).all()
-    total = sum(a.current_value for a in assets)
-    snapshot = NetWorthSnapshot(date=date.today(), total_value=round(total, 2))
-    db.add(snapshot)
-    db.commit()
-    db.refresh(snapshot)
+    total = round(sum(a.current_value for a in assets), 2)
+    snapshot = db.query(NetWorthSnapshot).filter(NetWorthSnapshot.date == date.today()).first()
+
+    if snapshot:
+        snapshot.total_value = total
+        db.commit()
+        db.refresh(snapshot)
+    else:
+        snapshot = NetWorthSnapshot(date=date.today(), total_value=total)
+        db.add(snapshot)
+        db.commit()
+        db.refresh(snapshot)
+
     return SnapshotResponse(
         id=snapshot.id,
         date=str(snapshot.date),

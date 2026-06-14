@@ -27,15 +27,16 @@
 | current_value | float | total current value of holding |
 | tags | JSON (list of strings) | free-form labels, e.g. ["long-term", "tax-saving"] |
 | date_added | date | when entry was created |
+| last_updated | datetime (nullable) | set on every PUT or POST /update; null if never edited after creation |
 
 ### AssetHistory
 | Field | Type | Notes |
 |---|---|---|
 | id | int | primary key |
 | asset_id | int | FK → assets.id (CASCADE delete) |
-| value | float | current_value at time of intentional update |
+| value | float | current_value at time of intentional update (old value snapshotted before overwrite) |
 | notes | string (nullable) | optional memo for the update |
-| recorded_on | date | date of update |
+| recorded_on | datetime | full timestamp of update (was Date in Sprint 3, changed to DateTime in Sprint 3.5 to fix same-day ordering bug) |
 
 ### NetWorthSnapshot
 | Field | Type | Notes |
@@ -56,6 +57,19 @@
 - Dashboard breakdown is type-level only (EQUITY, DEBT, GOLD, CASH, REAL_ESTATE)
 - Tags are a JSON column (list of strings) — SQLite + PostgreSQL compatible; type constraint enforced in Pydantic, not DB
 
+## SQLite-specific configuration (database.py)
+Foreign key constraints are disabled in SQLite by default. `ON DELETE CASCADE` on `asset_history.asset_id` is silently ignored without explicitly enabling it. Fixed by adding an event listener:
+
+```python
+@event.listens_for(engine, "connect")
+def set_sqlite_pragma(dbapi_connection, connection_record):
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
+```
+
+This is SQLite-only behaviour — PostgreSQL enforces FK constraints by default.
+
 ## Asset Classification
 
 ### Type enum (only structured classification remaining)
@@ -75,20 +89,25 @@ Free-form strings. UI pre-populates suggestions based on type (e.g. EQUITY sugge
 ### Assets
 - `POST   /assets`                  → create asset
 - `GET    /assets`                  → list all assets (no filter params used from UI — client-side filtering)
-- `PUT    /assets/{id}`             → edit asset — fix a mistake, no history recorded
-- `POST   /assets/{id}/update`      → value update — intentional change, records to AssetHistory
+- `PUT    /assets/{id}`             → edit asset — fix a mistake, no history recorded, sets last_updated
+- `POST   /assets/{id}/update`      → value update — intentional change, records to AssetHistory, sets last_updated
 - `GET    /assets/{id}/history`     → value history for a single asset
-- `DELETE /assets/{id}`             → remove asset
+- `DELETE /assets/{id}`             → remove asset (cascades to asset_history)
 
 ### Dashboard
 - `GET    /dashboard/summary`       → total net worth + breakdown by type
-- `POST   /dashboard/snapshot`      → manually save today's net worth snapshot
+- `POST   /dashboard/snapshot`      → insert or overwrite today's net worth snapshot
 - `GET    /dashboard/history`       → all snapshots over time (for line chart)
 
 ## Filtering Strategy
 Filtering is entirely client-side. All assets are fetched once via GET /assets (no query params). TanStack Table handles filtering internally via column filter state. This is appropriate for a single-user local tool with a small dataset (expected <100 assets).
 
 Filter dimensions: type (multi-select), platform (multi-select, derived from data), tags (multi-select, any-match, derived from data).
+
+## Timezone Handling
+- Backend stores all datetimes in UTC (`datetime.utcnow()`)
+- Frontend appends `"Z"` suffix before parsing: `new Date(value + "Z")` — forces browser to treat string as UTC and convert to local time for display
+- Display format: date only (`07 Jun 2026`), full datetime on hover via `title` attribute
 
 ## State Ownership
 
@@ -104,23 +123,23 @@ Filter dimensions: type (multi-select), platform (multi-select, derived from dat
 ```
 /backend
   main.py                   → FastAPI app entry point, CORS, table creation
-  database.py               → DB connection + session (SQLite/Postgres via env var)
+  database.py               → DB connection + session (SQLite/Postgres via env var); PRAGMA foreign_keys=ON event listener
   pyproject.toml            → dependencies managed by uv
   uv.lock
   .env.example
   /models
     enums.py                → AssetType only
-    asset_model.py          → SQLAlchemy Asset model (current_value + tags)
-    asset_history.py        → SQLAlchemy AssetHistory model (value + notes)
+    asset_model.py          → SQLAlchemy Asset model (current_value, tags, last_updated)
+    asset_history.py        → SQLAlchemy AssetHistory model (value, notes, recorded_on as DateTime)
     snapshot.py             → SQLAlchemy NetWorthSnapshot model
   /schemas
-    asset_schema.py         → AssetCreate, AssetEdit, AssetPriceUpdate, AssetResponse (includes last_history_value)
+    asset_schema.py         → AssetCreate, AssetEdit, AssetPriceUpdate, AssetResponse (includes last_history_value, last_updated)
     dashboard_schema.py     → DashboardSummary (type-level only), AssetTypeSummary, SnapshotResponse
   /routes
     assets.py               → Asset endpoints + AssetHistoryResponse inline schema
     dashboard.py            → Dashboard endpoints
   /services
-    asset_service.py        → Asset business logic; _to_response queries last AssetHistory per asset
+    asset_service.py        → Asset business logic; _to_response queries last AssetHistory per asset (desc recorded_on)
     dashboard_service.py    → Net worth calculations + snapshot logic (type-level only)
 
 /frontend
@@ -134,35 +153,34 @@ Filter dimensions: type (multi-select), platform (multi-select, derived from dat
     App.tsx                 → Routes: / → /dashboard, /assets
     index.css               → Tailwind + shadcn CSS variables (Rhea preset)
     /types
-      index.ts              → Asset, AssetHistory, NetWorthSnapshot, AssetCreate, AssetEdit, AssetPriceUpdate,
-                              AssetTypeSummary, DashboardSummary, SnapshotResponse; AssetType enum
+      index.ts              → Asset (includes last_updated: string | null), AssetHistory, NetWorthSnapshot,
+                              AssetCreate, AssetEdit, AssetPriceUpdate, AssetTypeSummary, DashboardSummary,
+                              SnapshotResponse; AssetType enum
     /lib
       axios.ts              → axios instance (baseURL: http://localhost:8000)
       queryClient.ts        → TanStack Query client singleton
       constants.ts          → TAG_SUGGESTIONS: Record<AssetType, string[]>
       utils.ts              → shadcn cn() helper
     /store
-      useAssetStore.ts      → Zustand: selectedAsset, modal open states
-                              (AssetFilters type defined but currently unused — filtering inside TanStack Table)
+      useAssetStore.ts      → Zustand: selectedAsset, modal open states (filters removed — filtering inside TanStack Table)
     /api
       assets.ts             → getAssets (no params), createAsset, editAsset, updateAssetPrice, deleteAsset, getAssetHistory
       dashboard.ts          → getDashboardSummary, postSnapshot, getSnapshotHistory
     /components
       /assets
-        AssetTable.tsx        → TanStack Table: sorting on all columns, per-column filter popovers (type/platform/tags),
-                                active filter chips with individual remove + clear all, Edit/Update/Delete row actions
+        AssetTable.tsx        → TanStack Table: sorting, per-column filter popovers, active filter chips,
+                                last_updated column (date display, datetime on hover), Edit/Update/Delete row actions
         AssetForm.tsx         → create/edit modal, type dropdown, tag input with suggestions per type
         PriceUpdateModal.tsx  → modal for POST /assets/{id}/update (new value + notes)
-        AssetFilters.tsx      → UNUSED — safe to delete
       /dashboard
-        NetWorthCard.tsx      → NOT YET BUILT
-        AllocationPieChart.tsx → NOT YET BUILT
-        NetWorthLineChart.tsx  → NOT YET BUILT
-        SnapshotButton.tsx    → NOT YET BUILT
+        NetWorthCard.tsx      → summary card with total net worth + type breakdown
+        AllocationPieChart.tsx → Recharts pie chart with descending allocation and dark theme labels
+        NetWorthLineChart.tsx  → Recharts line chart of snapshot history
+        SnapshotButton.tsx    → snapshot action button with top-center saved toast
       /layout
         Navbar.tsx            → top nav with active route highlighting
     /pages
-      DashboardPage.tsx     → stub only
+      DashboardPage.tsx     → dashboard page with summary, allocation pie, and snapshot history charts
       AssetsPage.tsx        → fetches all assets via TanStack Query, passes to AssetTable + modals
 ```
 
