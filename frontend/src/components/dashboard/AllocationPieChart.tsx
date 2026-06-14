@@ -1,6 +1,7 @@
 import React from "react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { AssetTypeSummary } from "@/types";
+import { formatINR } from "@/lib/utils";
 import {
   PieChart,
   Pie,
@@ -42,20 +43,21 @@ const renderCustomizedLabel = ({
   );
 };
 
-export function AllocationPieChart({ data }: { data: AssetTypeSummary[] }) {
-  const chartData = [...data]
+export function AllocationPieChart({ data, className }: { data: AssetTypeSummary[]; className?: string }) {
+  const safeData = Array.isArray(data) ? data : [];
+  const chartData = [...safeData]
     .sort((a, b) => b.allocation_pct - a.allocation_pct)
     .map((d) => ({ name: d.type, value: d.current_value, pct: d.allocation_pct }));
 
   return (
-    <Card>
+    <Card className={className}>
       <CardHeader>
         <CardTitle>Allocation</CardTitle>
       </CardHeader>
       <CardContent>
         <div style={{ width: "100%", height: 420 }}>
           <ResponsiveContainer>
-            <PieChart>
+            <PieChart margin={{ top: 10, right: 40, bottom: 10, left: 10 }}>
               <Pie
                 dataKey="value"
                 data={chartData}
@@ -87,7 +89,7 @@ export function AllocationPieChart({ data }: { data: AssetTypeSummary[] }) {
                 labelStyle={{ color: "#94a3b8", fontSize: 11 }}
                 itemStyle={{ color: "#f8fafc" }}
                 cursor={false}
-                formatter={(value: any) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value)}
+                formatter={(value: any) => formatINR(value)}
               />
               <Legend verticalAlign="bottom" height={44} />
             </PieChart>

@@ -118,6 +118,8 @@ export function AssetForm({ mode, asset }: AssetFormProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["assets"] });
+      // Update dashboard to reflect new/edited asset
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       onClose();
     },
   });

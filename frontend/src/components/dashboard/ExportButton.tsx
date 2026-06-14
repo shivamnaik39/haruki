@@ -62,11 +62,13 @@ export default function ExportButton() {
     const wb = XLSX.utils.book_new();
 
     // SummaryByType sheet
-    const summarySheetData = summary.by_type.map((t: any) => ({ Type: t.type, CurrentValue: t.current_value, AllocationPct: t.allocation_pct }));
-    const summarySheet = XLSX.utils.json_to_sheet(summarySheetData, { origin: "A3" });
+    const summarySheet = XLSX.utils.aoa_to_sheet([[]]);
     // Add title and total
     XLSX.utils.sheet_add_aoa(summarySheet, [["Haruki Dashboard Export"]], { origin: "A1" });
     XLSX.utils.sheet_add_aoa(summarySheet, [["Total Current Value", summary.total_current_value]], { origin: "A2" });
+    // Add summary data
+    const summarySheetData = summary.by_type.map((t: any) => ({ Type: t.type, CurrentValue: t.current_value, AllocationPct: t.allocation_pct }));
+    XLSX.utils.sheet_add_json(summarySheet, summarySheetData, { origin: "A3" });
 
     // Style header row (A3..)
     const headerRange = XLSX.utils.decode_range(summarySheet['!ref'] || "A3:C3");
@@ -112,9 +114,8 @@ export default function ExportButton() {
       const cellAddress = XLSX.utils.encode_cell({ r: 0, c: C });
       if (!assetsSheet[cellAddress]) continue;
       assetsSheet[cellAddress].s = {
-        font: { bold: true },
-        fill: { fgColor: { rgb: "FF111827" } },
         font: { color: { rgb: "FFFFFFFF" }, bold: true },
+        fill: { fgColor: { rgb: "FF111827" } },
       } as any;
     }
     // Color rows by type column E (Type is column C -> index 2)
@@ -138,10 +139,10 @@ export default function ExportButton() {
 
   return (
     <div className="inline-flex items-center gap-2">
-      <Button size="sm" variant="outline" onClick={exportJson}>
+      <Button size="sm" variant="ghost" onClick={exportJson}>
         Export JSON
       </Button>
-      <Button size="sm" onClick={exportExcel}>
+      <Button size="sm" variant="ghost" onClick={exportExcel}>
         Export Excel
       </Button>
       {copied && (

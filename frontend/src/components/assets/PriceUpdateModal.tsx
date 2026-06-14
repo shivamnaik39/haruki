@@ -35,6 +35,8 @@ export function PriceUpdateModal() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["assets"] });
+      // Dashboard summary and history depend on asset values — refresh them
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       onClose();
     },
   });

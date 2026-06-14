@@ -21,6 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { formatINR } from "@/lib/utils";
 import { useAssetStore } from "@/store/useAssetStore";
 import { Asset, AssetType } from "@/types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -44,6 +45,10 @@ import {
   Trash2,
   TrendingUp,
   X,
+  Landmark,
+  Coins,
+  Wallet,
+  Building2,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -58,9 +63,15 @@ const ASSET_TYPE_LABELS: Record<AssetType, string> = {
   [AssetType.REAL_ESTATE]: "Real Estate",
 };
 
-function formatINR(value: number): string {
-  return `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-}
+const TYPE_ICONS: Record<string, any> = {
+  EQUITY: TrendingUp,
+  DEBT: Landmark,
+  GOLD: Coins,
+  CASH: Wallet,
+  REAL_ESTATE: Building2,
+};
+
+// use shared formatINR from lib/utils
 
 function ValueChange({
   current,
@@ -272,6 +283,7 @@ export function AssetTable({ assets, isLoading, isError }: AssetTableProps) {
     mutationFn: () => deleteAsset(assetToDelete!.id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["assets"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       setAssetToDelete(null);
     },
   });
@@ -304,9 +316,16 @@ export function AssetTable({ assets, isLoading, isError }: AssetTableProps) {
             />
           </div>
         ),
-        cell: (info) => (
-          <Badge variant="outline">{ASSET_TYPE_LABELS[info.getValue()]}</Badge>
-        ),
+        cell: (info) => {
+          const val = info.getValue() as AssetType;
+          const Icon = TYPE_ICONS[val];
+          return (
+            <Badge variant="outline" className="flex items-center gap-1 px-2">
+              {Icon && <Icon className="h-3.5 w-3.5 text-white" />}
+              <span className="text-sm">{ASSET_TYPE_LABELS[val]}</span>
+            </Badge>
+          );
+        },
         filterFn: includesValue,
         enableSorting: true,
       }),

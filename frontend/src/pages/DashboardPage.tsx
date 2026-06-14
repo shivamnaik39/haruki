@@ -5,7 +5,6 @@ import NetWorthCard from "@/components/dashboard/NetWorthCard";
 import AllocationPieChart from "@/components/dashboard/AllocationPieChart";
 import NetWorthLineChart from "@/components/dashboard/NetWorthLineChart";
 import SnapshotButton from "@/components/dashboard/SnapshotButton";
-import ExportButton from "@/components/dashboard/ExportButton";
 
 export function DashboardPage() {
   const summaryQ = useQuery({ queryKey: ["dashboard", "summary"], queryFn: getDashboardSummary });
@@ -21,16 +20,14 @@ export function DashboardPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <ExportButton />
           <SnapshotButton />
         </div>
       </div>
-
-      <div className="grid gap-6 xl:grid-cols-[1.8fr_1fr]">
-        <div className="grid gap-6">
-          <div>
+      <div className="grid gap-6">
+        <div className="flex flex-col xl:flex-row gap-6 items-stretch">
+          <div className="flex-1">
             {summaryQ.data ? (
-              <NetWorthCard summary={summaryQ.data} />
+              <NetWorthCard summary={summaryQ.data} className="h-full" />
             ) : summaryQ.isLoading ? (
               <div className="rounded-3xl border border-border p-6 text-center text-sm text-muted-foreground">
                 Loading summary...
@@ -42,27 +39,27 @@ export function DashboardPage() {
             )}
           </div>
 
-          <div>
-            {historyQ.data ? (
-              <NetWorthLineChart data={historyQ.data} />
-            ) : historyQ.isLoading ? (
-              <div className="rounded-3xl border border-border p-6 text-center text-sm text-muted-foreground">
-                Loading history...
-              </div>
+          <div className="w-full xl:w-[480px] flex-shrink-0">
+            {summaryQ.data ? (
+              <AllocationPieChart data={summaryQ.data.by_type} className="h-full" />
             ) : (
-              <div className="rounded-3xl border border-destructive/20 bg-destructive/5 p-6 text-center text-sm text-destructive">
-                Failed to load history.
+              <div className="rounded-3xl border border-border p-6 text-center text-sm text-muted-foreground">
+                Allocation will appear once the summary loads.
               </div>
             )}
           </div>
         </div>
 
         <div>
-          {summaryQ.data ? (
-            <AllocationPieChart data={summaryQ.data.by_type} />
-          ) : (
+          {historyQ.data ? (
+            <NetWorthLineChart data={historyQ.data} />
+          ) : historyQ.isLoading ? (
             <div className="rounded-3xl border border-border p-6 text-center text-sm text-muted-foreground">
-              Allocation will appear once the summary loads.
+              Loading history...
+            </div>
+          ) : (
+            <div className="rounded-3xl border border-destructive/20 bg-destructive/5 p-6 text-center text-sm text-destructive">
+              Failed to load history.
             </div>
           )}
         </div>
